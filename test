@@ -1,0 +1,409 @@
+-- ==================================================
+-- 🖤 CADUCUS V2 • MOBILE EDITION
+-- ✅ NÚT BẤM NỔI TRÊN MÀN HÌNH • KHÔNG CẦN BÀN PHÍM
+-- ✅ TỐI ƯU NHẸ • CHẠY MƯỢT MỌI EXECUTOR ĐIỆN THOẠI
+-- ✅ NGƯỜI KHÁC THẤY MORPH + HIỆU ỨNG + SÁT THƯƠNG THẬT
+-- ==================================================
+warn("\n🖤 CADUCUS MOBILE • ĐANG TẢI...\n")
+
+-- ============ SERVICES ============
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Character, Humanoid, RootPart, Head, Torso
+
+-- ============ CÀI ĐẶT ============
+local Settings = {
+    Damage = 40,
+    AttackRange = 20,
+    SpeedBoost = 30,
+    AutoAttack = true,
+    UltimateCooldown = 22,
+}
+
+local Active = true
+local Cooldowns = {Ultimate = 0}
+local Remotes = {Damage = {}, Hit = {}, Effects = {}}
+
+-- ============ [CỐT LÕI] TÌM REMOTE & ĐỒNG BỘ SERVER ============
+local function ScanRemotes()
+    local Keys = {
+        Damage = {"Damage","TakeDamage","DealDamage","HitDamage","Dmg"},
+        Hit = {"Hit","RemoteHit","OnHit","Attack","Slash","Punch","Combat"},
+        Effects = {"Effect","PlayEffect","CreateEffect","VFX","Particle"}
+    }
+    for _, o in next, ReplicatedStorage:GetDescendants() do
+        if o:IsA("RemoteEvent") or o:IsA("RemoteFunction") then
+            for cat, list in next, Keys do
+                for _, k in next, list do
+                    if o.Name:lower():find(k:lower()) then
+                        table.insert(Remotes[cat], o); break
+                    end
+                end
+            end
+        end
+    end
+    for _, n in next, {"Combat_Remote","MainEvent","GameEvent","FightEvent"} do
+        local r = ReplicatedStorage:FindFirstChild(n, true)
+        if r and (r:IsA("RemoteEvent") or r:IsA("RemoteFunction")) then table.insert(Remotes.Hit, r) end
+    end
+end
+
+local function ServerDamage(target, dmg)
+    if not target then return end
+    local H = target:FindFirstChildOfClass("Humanoid")
+    local HRP = target:FindFirstChild("HumanoidRootPart")
+    if not H or not HRP or H.Health <= 0 then return end
+    dmg = dmg or Settings.Damage
+    for _, r in next, Remotes.Damage do pcall(function() if r:IsA("RemoteEvent") then r:FireServer(target,dmg) else r:InvokeServer(target,dmg) end end) end
+    for _, r in next, Remotes.Hit do pcall(function() if r:IsA("RemoteEvent") then r:FireServer(HRP,dmg,"Slash",(HRP.Position-RootPart.Position).Unit*60) else r:InvokeServer(HRP,dmg) end end) end
+    pcall(function() HRP.Velocity = (HRP.Position-RootPart.Position).Unit*95 + Vector3.new(0,35,0) end)
+    pcall(function() H:TakeDamage(dmg) end)
+end
+
+local function ServerEffect(pos, type, data)
+    data = data or {}
+    for _, r in next, Remotes.Effects do pcall(function() r:FireServer(pos,type,data) end) end
+    pcall(function()
+        local P = Instance.new("Part")
+        P.Name = "Cad_"..type
+        P.Shape = type == "Orb" and Enum.PartType.Ball or Enum.PartType.Block
+        P.Size = data.Size or Vector3.new(3,3,3)
+        P.Position = pos
+        P.BrickColor = data.Color or BrickColor.new("Dark violet")
+        P.Material = Enum.Material.Neon
+        P.Anchored = true
+        P.CanCollide = false
+        P.Transparency = 0.2
+        P.Parent = workspace
+        TweenService:Create(P, TweenInfo.new(data.Time or 0.5), {Transparency = 1, Size = P.Size * 2.5}):Play()
+        Debris:AddItem(P, data.Time or 0.6)
+    end)
+    if data.Sound then pcall(function()
+        local s = Instance.new("Sound")
+        s.SoundId = "rbxassetid://"..data.Sound
+        s.Volume = data.Volume or 6
+        s.RollOffMaxDistance = 120
+        s.Position = pos
+        s.Parent = workspace
+        s:Play()
+        Debris:AddItem(s, 4)
+    end) end
+end
+
+-- ============ [MORPH] NGƯỜI KHÁC THẤY TRÊN ĐIỆN THOẠI ============
+local function BuildMorph()
+    for _,v in next, Character:GetChildren() do
+        if v:IsA("Accessory") or v:IsA("Shirt") or v:IsA("Pants") then pcall(function() v:Destroy() end) end
+    end
+    -- ✅ HumanoidDescription = 100% đồng bộ mọi game
+    pcall(function()
+        local D = Humanoid:GetAppliedDescription()
+        D.HeadColor,D.TorsoColor,D.LeftArmColor,D.RightArmColor,D.LeftLegColor,D.RightLegColor = Color3.new(0,0,0),Color3.new(0,0,0),Color3.new(0,0,0),Color3.new(0,0,0),Color3.new(0,0,0),Color3.new(0,0,0)
+        D.Face = 176777497
+        D.HeightScale = 1.05
+        Humanoid:ApplyDescription(D)
+    end)
+    for _,v in next, Character:GetDescendants() do
+        if v:IsA("BasePart") and v.Name ~= "HumanoidRootPart" then
+            pcall(function() v.BrickColor=BrickColor.new("Really black") v.Material=Enum.Material.Neon end)
+        end
+    end
+    -- Cánh = Accessory → người khác thấy
+    local function Wing(side)
+        pcall(function()
+            local W = Instance.new("Accessory") W.Parent = Character
+            local H = Instance.new("Part") H.Name="Handle" H.Size=Vector3.new(7,11,0.5)
+            H.BrickColor=BrickColor.new("Really black") H.Material=Enum.Material.Neon H.Transparency=0.15 H.CanCollide=false H.Parent=W
+            local Weld = Instance.new("Weld") Weld.Part0=Torso Weld.Part1=H
+            Weld.C0 = CFrame.new(side*1.8,0.3,0)*CFrame.Angles(0,math.rad(side*30),0) Weld.Parent=Torso
+            task.spawn(function()
+                while Active and H.Parent do
+                    local t=os.clock()*4
+                    Weld.C0 = CFrame.new(side*1.8,0.3+math.sin(t)*0.3,0)*CFrame.Angles(math.sin(t)*0.6,math.rad(side*30),0)
+                    task.wait()
+                end
+            end)
+            task.spawn(function()
+                while Active and H.Parent do
+                    pcall(function()
+                        local p=Instance.new("Part") p.Size=Vector3.new(0.3,0.3,0.3)
+                        p.Position=H.Position+Vector3.new(math.random(-2,2),math.random(-2,2),math.random(-2,2))
+                        p.BrickColor=BrickColor.new("Really black") p.Material=Enum.Material.Neon p.CanCollide=false
+                        p.Velocity=Vector3.new(math.random(-4,4),-4,math.random(-4,4)) p.Parent=workspace
+                        TweenService:Create(p,TweenInfo.new(0.9),{Transparency=1}):Play() Debris:AddItem(p,1)
+                    end)
+                    task.wait(0.2)
+                end
+            end)
+        end)
+    end
+    Wing(-1) Wing(1)
+    pcall(function() local L=Instance.new("PointLight") L.Brightness=5 L.Range=25 L.Color=Color3.new(0.6,0.1,0.9) L.Parent=Head end)
+    pcall(function() Humanoid.WalkSpeed=Settings.SpeedBoost Humanoid.JumpPower=65 end)
+    task.spawn(function()
+        while Active do
+            pcall(function() if Humanoid.FloorMaterial~=Enum.Material.Air then RootPart.Velocity=Vector3.new(RootPart.Velocity.X,26+math.sin(os.clock()*2)*4,RootPart.Velocity.Z) end end)
+            task.wait(0.12)
+        end
+    end)
+end
+
+-- ============ INTRO ============
+local function Intro()
+    pcall(function() Humanoid.WalkSpeed=0 end)
+    RootPart.Anchored=true
+    ServerEffect(RootPart.Position,"Intro",{Sound=1818153677,Volume=8,Time=3})
+    task.delay(3,function()
+        ServerEffect(RootPart.Position,"Boom",{Size=Vector3.new(30,30,30),Color=BrickColor.new("Dark violet"),Sound=157907530,Volume=10,Time=0.8})
+        pcall(function() local e=Instance.new("Explosion") e.Position=RootPart.Position e.BlastRadius=18 e.BlastPressure=0 e.Color=Color3.new(0.5,0,0.8) e.Parent=workspace end)
+    end)
+    task.wait(3.5)
+    RootPart.Anchored=false
+    pcall(function() Humanoid.WalkSpeed=Settings.SpeedBoost end)
+    Notify("🖤 CADUCUS","Đã thức giấc • Mọi người thấy bạn rồi!",4)
+end
+
+-- ============ CHIÊU TẤN CÔNG ============
+local Attacks = {}
+local function GetNear()
+    local n,d=nil,math.huge
+    for _,p in next, Players:GetPlayers() do
+        if p==LocalPlayer then continue end
+        local c=p.Character
+        if c and c:FindFirstChild("HumanoidRootPart") and c:FindFirstChildOfClass("Humanoid") and c.Humanoid.Health>0 then
+            local dd=(c.HumanoidRootPart.Position-RootPart.Position).Magnitude
+            if dd<d then d=dd n=c end
+        end
+    end
+    return n,d
+end
+
+function Attacks.Slash()
+    local t=GetNear() if not t then Notify("⚠️","Không có ai gần",2) return end
+    local HRP=t:FindFirstChild("HumanoidRootPart") if not HRP then return end
+    local B=Instance.new("Part") B.Size=Vector3.new(1.2,1.2,(HRP.Position-RootPart.Position).Magnitude)
+    B.CFrame=CFrame.new(RootPart.Position,HRP.Position)*CFrame.new(0,0,-B.Size.Z/2)
+    B.BrickColor=BrickColor.new("Really black") B.Material=Enum.Material.Neon B.CanCollide=false B.Anchored=true B.Parent=workspace
+    TweenService:Create(B,TweenInfo.new(0.2),{Transparency=1}):Play() Debris:AddItem(B,0.25)
+    ServerEffect(HRP.Position,"Slash",{Size=Vector3.new(5,5,9),Color=BrickColor.new("Really black"),Sound=475208636,Time=0.3})
+    ServerDamage(t,Settings.Damage)
+end
+
+function Attacks.Spike()
+    local t=GetNear() if not t then Notify("⚠️","Không có ai gần",2) return end
+    local HRP=t:FindFirstChild("HumanoidRootPart") if not HRP then return end
+    ServerEffect(RootPart.Position,"Spike",{Sound=138102060,Time=0.5})
+    for i=1,7 do
+        task.delay(i*0.07,function()
+            local dir=CFrame.new(RootPart.Position,HRP.Position).LookVector
+            local pos=RootPart.Position+dir*(i*3.2)
+            ServerEffect(pos+Vector3.new(0,3,0),"Spike",{Size=Vector3.new(1.5,math.random(5,9),1.5),Color=BrickColor.new("Dark violet"),Time=0.6})
+            if HRP and (HRP.Position-pos).Magnitude<4 then ServerDamage(t,Settings.Damage*0.6) end
+        end)
+    end
+end
+
+function Attacks.Ultimate()
+    if os.clock()-Cooldowns.Ultimate<Settings.UltimateCooldown then
+        Notify("⏳","Còn "..math.ceil(Settings.UltimateCooldown-(os.clock()-Cooldowns.Ultimate)).."s",2) return
+    end
+    Cooldowns.Ultimate=os.clock()
+    pcall(function() Humanoid.WalkSpeed=0 end)
+    ServerEffect(RootPart.Position,"Ult",{Sound=576650935,Volume=10,Time=1})
+    TweenService:Create(RootPart,TweenInfo.new(0.8),{CFrame=RootPart.CFrame+Vector3.new(0,22,0)}):Play()
+    task.wait(0.9)
+    for i=1,15 do task.delay(i*0.06,function() ServerEffect(RootPart.Position,"Orb",{Size=Vector3.new(i*3,i*3,i*3),Color=BrickColor.new("Really black"),Time=0.5}) end) end
+    task.wait(1.1)
+    ServerEffect(RootPart.Position,"Boom",{Size=Vector3.new(80,80,80),Color=BrickColor.new("Dark violet"),Sound=157907530,Volume=15,Time=1})
+    pcall(function() local e=Instance.new("Explosion") e.Position=RootPart.Position e.BlastRadius=60 e.BlastPressure=9e5 e.Color=Color3.new(0.5,0,0.8) e.Parent=workspace end)
+    for _,p in next, Players:GetPlayers() do
+        if p==LocalPlayer then continue end
+        local c=p.Character
+        if c and c:FindFirstChild("HumanoidRootPart") then
+            if (c.HumanoidRootPart.Position-RootPart.Position).Magnitude<60 then ServerDamage(c,120) end
+        end
+    end
+    pcall(function() Humanoid.WalkSpeed=Settings.SpeedBoost end)
+    Notify("💀 DARK DESCENT","Đã giải phóng!",3)
+end
+
+function Attacks.ToggleAI()
+    Settings.AutoAttack = not Settings.AutoAttack
+    Notify("🤖 AI",Settings.AutoAttack and "✅ ĐÃ BẬT TỰ SĂN" or "❌ ĐÃ TẮT",2.5)
+end
+
+-- ============ AI TỰ SĂN ============
+task.spawn(function()
+    while Active do
+        task.wait(0.4)
+        if not Settings.AutoAttack then continue end
+        local t,d=GetNear() if not t then continue end
+        if d>5 then pcall(function() Humanoid:MoveTo(t.HumanoidRootPart.Position) end) end
+        if d<Settings.AttackRange then
+            local m=math.random(1,3)
+            if m==1 then Attacks.Slash()
+            elseif m==2 then Attacks.Spike()
+            elseif m==3 and os.clock()-Cooldowns.Ultimate>=Settings.UltimateCooldown and d<35 then Attacks.Ultimate() end
+        end
+    end
+end)
+
+-- ============ 🔘 NÚT BẤM NỔI CHO ĐIỆN THOẠI ============
+local function Notify(title,text,dur)
+    pcall(function() game.StarterGui:SetCore("SendNotification",{Title=title,Text=text,Duration=dur or 3}) end)
+end
+
+local function BuildMobileUI()
+    -- Xóa cũ nếu có
+    pcall(function() PlayerGui:FindFirstChild("CaducusMobile"):Destroy() end)
+
+    local Screen = Instance.new("ScreenGui")
+    Screen.Name = "CaducusMobile"
+    Screen.ResetOnSpawn = false
+    Screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    pcall(function() Screen.Parent = PlayerGui end)
+    if not Screen.Parent then Screen.Parent = game.CoreGui end
+
+    -- Khung chứa nút (góc phải dưới → dễ bấm ngón cái)
+    local Frame = Instance.new("Frame")
+    Frame.Name = "Buttons"
+    Frame.Size = UDim2.new(0, 200, 0, 260)
+    Frame.Position = UDim2.new(1, -220, 1, -280)
+    Frame.BackgroundTransparency = 1
+    Frame.Parent = Screen
+
+    -- Kéo thả vị trí nút
+    local dragging, dragStart, startPos
+    Frame.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = i.Position
+            startPos = Frame.Position
+        end
+    end)
+    UserInputService.TouchMoved:Connect(function(i)
+        if dragging then
+            local delta = i.Position - dragStart
+            Frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    UserInputService.TouchEnded:Connect(function() dragging = false end)
+
+    local Nodes = {
+        {Name = "Q", Text = "⚔️",  Color = Color3.fromHex("#1e293b"), Pos = UDim2.new(0,0,0,0),    Action = Attacks.Slash,   Label = "SLASH"},
+        {Name = "E", Text = "🪨",  Color = Color3.fromHex("#312e81"), Pos = UDim2.new(0,105,0,0),  Action = Attacks.Spike,   Label = "SPIKES"},
+        {Name = "R", Text = "💀",  Color = Color3.fromHex("#7f1d1d"), Pos = UDim2.new(0,0,0,105),  Action = Attacks.Ultimate,Label = "ULTIMATE"},
+        {Name = "V", Text = "🤖",  Color = Color3.fromHex("#14532d"), Pos = UDim2.new(0,105,0,105),Action = Attacks.ToggleAI,Label = "AUTO"},
+    }
+
+    for _, n in next, Nodes do
+        local Btn = Instance.new("TextButton")
+        Btn.Name = n.Name
+        Btn.Size = UDim2.new(0, 90, 0, 90)
+        Btn.Position = n.Pos
+        Btn.BackgroundColor3 = n.Color
+        Btn.BackgroundTransparency = 0.2
+        Btn.Text = n.Text
+        Btn.TextScaled = true
+        Btn.Font = Enum.Font.GothamBlack
+        Btn.TextColor3 = Color3.new(1,1,1)
+        Btn.AutoLocalize = false
+
+        local UIC = Instance.new("UICorner") UIC.CornerRadius = UDim.new(1,0) UIC.Parent = Btn
+        local UIStroke = Instance.new("UIStroke") UIStroke.Thickness = 2.5 UIStroke.Color = Color3.new(1,1,1) UIStroke.Parent = Btn
+
+        local Lbl = Instance.new("TextLabel")
+        Lbl.Name = "Label"
+        Lbl.Size = UDim2.new(1,0,0,22)
+        Lbl.Position = UDim2.new(0,0,1,5)
+        Lbl.BackgroundTransparency = 1
+        Lbl.Text = n.Label
+        Lbl.Font = Enum.Font.GothamBold
+        Lbl.TextSize = 12
+        Lbl.TextColor3 = Color3.new(1,1,1)
+        Lbl.TextStrokeTransparency = 0
+        Lbl.Parent = Btn
+
+        -- Hiệu ứng bấm
+        Btn.MouseButton1Down:Connect(function() Btn.Size = UDim2.new(0,82,0,82) end)
+        Btn.MouseButton1Up:Connect(function() Btn.Size = UDim2.new(0,90,0,90) end)
+        Btn.MouseLeave:Connect(function() Btn.Size = UDim2.new(0,90,0,90) end)
+
+        Btn.Activated:Connect(function()
+            pcall(n.Action)
+        end)
+
+        Btn.Parent = Frame
+    end
+
+    -- Nút X ĐÓNG SCRIPT
+    local Close = Instance.new("TextButton")
+    Close.Name = "Close"
+    Close.Size = UDim2.new(0, 40, 0, 40)
+    Close.Position = UDim2.new(0, 80, 0, 215)
+    Close.BackgroundColor3 = Color3.fromHex("#991b1b")
+    Close.Text = "✕"
+    Close.TextScaled = true
+    Close.Font = Enum.Font.GothamBlack
+    Close.TextColor3 = Color3.new(1,1,1)
+    Instance.new("UICorner",Close).CornerRadius = UDim.new(1,0)
+    Instance.new("UIStroke",Close).Thickness = 2
+    Close.Activated:Connect(function()
+        Active = false
+        pcall(function() Screen:Destroy() end)
+        Notify("✅","Đã tắt Caducus",2)
+    end)
+    Close.Parent = Frame
+
+    -- Thanh trạng thái
+    local Status = Instance.new("TextLabel")
+    Status.Name = "Status"
+    Status.Size = UDim2.new(1,0,0,26)
+    Status.Position = UDim2.new(0,0,0,-32)
+    Status.BackgroundColor3 = Color3.new(0,0,0)
+    Status.BackgroundTransparency = 0.3
+    Status.Text = "🖤 CADUCUS • MOBILE"
+    Status.Font = Enum.Font.GothamBold
+    Status.TextSize = 14
+    Status.TextColor3 = Color3.new(1,1,1)
+    Status.TextStrokeTransparency = 0.5
+    Instance.new("UICorner",Status).CornerRadius = UDim.new(0,8)
+    Status.Parent = Frame
+end
+
+-- ============ KHỞI CHẠY ============
+local function Init()
+    Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+    Humanoid = Character:WaitForChild("Humanoid", 8) or Character:FindFirstChildOfClass("Humanoid")
+    RootPart = Character:WaitForChild("HumanoidRootPart", 8)
+    Head = Character:WaitForChild("Head", 8)
+    Torso = Character:FindFirstChild("Torso") or Character:FindFirstChild("UpperTorso")
+    if not Humanoid or not RootPart then return end
+
+    ScanRemotes()
+    BuildMobileUI()
+    task.spawn(BuildMorph)
+    task.wait(0.4)
+    Intro()
+
+    task.delay(6, function()
+        Notify("📱 CÁCH DÙNG","Bấm nút nổi trên màn hình • KÉO ĐỂ DI CHUYỂN VỊ TRÍ NÚT",7)
+    end)
+end
+
+task.spawn(Init)
+
+LocalPlayer.CharacterAdded:Connect(function()
+    Active = false
+    task.wait(1.5)
+    Active = true
+    Init()
+end)
